@@ -20,3 +20,16 @@ class RateLimiter:
             while bucket and bucket[0]<=now-60: bucket.popleft()
             if len(bucket)>=limit: return False
             bucket.append(now); return True
+
+def allow_postgres(db, peer, limit, now=None):
+    """Atomic fixed-window count, shared by instances using the same database."""
+    import hashlib
+    now=int(time.time()) if now is None else int(now)
+    key=hashlib.sha256(peer.encode('utf8')).hexdigest()
+    window=now//60
+    row=db.execute('''INSERT INTO request_limits(client_hash,window_start,hits) VALUES(?,?,1)
+        ON CONFLICT(client_hash) DO UPDATE SET
+          hits=CASE WHEN request_limits.window_start=excluded.window_start THEN request_limits.hits+1 ELSE 1 END,
+          window_start=excluded.window_start
+        RETURNING hits''',(key,window)).fetchone()
+    return row['hits']<=limit

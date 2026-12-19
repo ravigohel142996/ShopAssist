@@ -16,3 +16,6 @@ CREATE INDEX IF NOT EXISTS idx_products_category_stock ON products(category,stoc
 CREATE INDEX IF NOT EXISTS idx_chunks_document ON doc_chunks(document,page);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,id);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status,created_at);
+-- Browser session secrets are never stored; only one-way digests and expiry.
+CREATE TABLE IF NOT EXISTS conversation_sessions (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, session_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON conversation_sessions(expires_at);

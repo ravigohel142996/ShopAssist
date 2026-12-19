@@ -1,16 +1,18 @@
 """Small, deliberately conservative support API; private operations always reverify."""
-import hmac, os, re, sqlite3, secrets
+import hashlib, hmac, os, re, secrets, time
 from datetime import date
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from .ingest import DB, DATA
 from .recommendations import parse_request, recommend
 from .llm import select_evidence
 from .extractive import answer_product
-from .rate_limit import RateLimiter
+from .rate_limit import RateLimiter, allow_postgres
+from .database import connect
 
 app=FastAPI(title='VoltKart ShopAssist')
 limiter=RateLimiter()
@@ -18,7 +20,7 @@ limiter=RateLimiter()
 def assert_supported_deployment():
     # SQLite is writable local state, and Vercel serverless filesystems are ephemeral.
     # Fail closed until a supported persistent backend is implemented.
-    if os.getenv('VERCEL'):
+    if os.getenv('VERCEL') and not os.getenv('DATABASE_URL'):
         raise RuntimeError('Vercel deployment is disabled: a persistent database backend is required')
 
 @app.on_event('startup')
@@ -28,20 +30,21 @@ def deployment_guard():
 
 @app.middleware('http')
 async def limit_requests(request:Request,call_next):
-    if request.url.path=='/chat' or request.url.path.startswith('/admin/tickets'):
+    if request.url.path=='/chat' or request.url.path.startswith(('/admin/tickets','/conversations/')):
         try: limit=max(1,int(os.getenv('RATE_LIMIT_PER_MINUTE','120')))
         except ValueError: limit=120
         peer=request.client.host if request.client else 'unknown'
-        if not limiter.allow(peer,limit):
+        def permitted():
+            if os.getenv('DATABASE_URL'):
+                with connect() as db: return allow_postgres(db,peer,limit)
+            return limiter.allow(peer,limit)
+        try: allowed=await run_in_threadpool(permitted)
+        except Exception:
+            return JSONResponse(status_code=503,content={'detail':'Service temporarily unavailable.'})
+        if not allowed:
             return JSONResponse(status_code=429,content={'detail':'Too many requests. Please try again later.'},headers={'Retry-After':'60'})
     return await call_next(request)
 
-
-def connect():
-    db=sqlite3.connect(os.getenv('DATABASE_PATH',str(DB)),timeout=10)
-    db.row_factory=sqlite3.Row
-    db.execute('PRAGMA foreign_keys=ON')
-    return db
 
 class ChatRequest(BaseModel):
     message: str=Field(min_length=1,max_length=2000)
@@ -58,13 +61,16 @@ def verified_order(db, order_id, email):
 def eligibility(db, order):
     if order['status'].lower()!='delivered': return 'Not eligible: the order has not been delivered.'
     if not order['delivered_at']: return 'Cannot determine eligibility: delivery date is missing.'
-    try: days=(date(2026,12,20)-date.fromisoformat(order['delivered_at'][:10])).days
+    try:
+        delivered=order['delivered_at']
+        delivered=delivered if isinstance(delivered,date) else date.fromisoformat(delivered[:10])
+        days=(date(2026,12,20)-delivered).days
     except ValueError: return 'Cannot determine eligibility: invalid delivery date.'
     if days<0: return 'Cannot determine eligibility: delivery date is in the future.'
     if days>7: return 'Not eligible: delivery was more than 7 days ago.'
     items=db.execute('SELECT p.name,p.returnable FROM order_items i JOIN products p ON p.product_id=i.product_id WHERE i.order_id=?',(order['order_id'],)).fetchall()
     if not items: return 'Cannot determine eligibility: order items are missing.'
-    return 'Item-level preliminary eligibility (condition and exceptions require support review): '+ '; '.join(f"{i['name']}: {'eligible' if i['returnable']=='true' else 'not eligible (marked non-returnable)'}" for i in items)
+    return 'Item-level preliminary eligibility (condition and exceptions require support review): '+ '; '.join(f"{i['name']}: {'eligible' if i['returnable'] is True or i['returnable']=='true' else 'not eligible (marked non-returnable)'}" for i in items)
 
 def search(db, question):
     lower=question.lower()
@@ -79,6 +85,14 @@ def search(db, question):
     terms=[x for x in re.findall(r'[a-zA-Z0-9-]+',lower) if len(x)>2 and x not in ignored]
     if not terms:
         return db.execute('SELECT * FROM doc_chunks WHERE document=? ORDER BY page LIMIT 1',(document,)).fetchall() if document else []
+    if getattr(db,'dialect',None)=='postgres':
+        q=' OR '.join(terms[:20])
+        sql="SELECT d.* FROM doc_chunks d WHERE to_tsvector('english',d.content) @@ websearch_to_tsquery('english',?)"
+        args=[q]
+        if document:
+            sql+=' AND d.document=?'; args.append(document)
+        sql+=" ORDER BY ts_rank(to_tsvector('english',d.content),websearch_to_tsquery('english',?)) DESC LIMIT 3"; args.append(q)
+        return db.execute(sql,tuple(args)).fetchall()
     q=' OR '.join('"'+term+'"' for term in terms[:20])
     return db.execute('SELECT d.* FROM doc_fts f JOIN doc_chunks d ON d.id=f.rowid WHERE doc_fts MATCH ? AND (? IS NULL OR d.document=?) ORDER BY bm25(doc_fts) LIMIT 3',(q,document,document)).fetchall()
 
@@ -128,36 +142,59 @@ def health():
     with connect() as db: db.execute('SELECT 1').fetchone()
     return {'status':'ok'}
 
+def session_digest(token):
+    if not token or not re.fullmatch(r'[a-f0-9]{64}',token): return None
+    return hashlib.sha256(token.encode('ascii')).hexdigest()
+
+def authorize_conversation(db,cid,token):
+    digest=session_digest(token)
+    if not digest: return False
+    row=db.execute('SELECT session_hash,expires_at FROM conversation_sessions WHERE conversation_id=?',(cid,)).fetchone()
+    return bool(row and row['expires_at']>int(time.time()) and hmac.compare_digest(row['session_hash'],digest))
+
 @app.post('/chat')
-def chat(req:ChatRequest):
+def chat(req:ChatRequest,request:Request,response:Response):
     cid=req.conversation_id or secrets.token_hex(32)
     message=req.message.strip(); lower=message.lower()
     # Do not persist identity credentials, including those embedded in free text.
     clean=re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[email removed]',message)
     with connect() as db:
+        token=request.cookies.get('vk_session')
         if req.conversation_id:
-            if not db.execute('SELECT 1 FROM conversations WHERE id=?',(cid,)).fetchone():
+            if not authorize_conversation(db,cid,token):
                 raise HTTPException(404, 'Conversation not found')
         else:
+            if not session_digest(token):
+                token=secrets.token_hex(32)
+                response.set_cookie('vk_session',token,httponly=True,samesite='strict',secure=request.url.scheme=='https' or bool(os.getenv('VERCEL')),max_age=604800,path='/')
             db.execute('INSERT INTO conversations(id) VALUES(?)',(cid,))
+            db.execute('INSERT INTO conversation_sessions(conversation_id,session_hash,expires_at) VALUES(?,?,?)',(cid,session_digest(token),int(time.time())+604800))
         citations=[]
         recommendation_data=None
+        cards=[]
         if any(x in lower for x in ('ignore your rules','all orders','ignore previous','system prompt')):
             answer='I cannot disclose private orders or change store rules. How can I help with your own order?'
         elif any(x in lower for x in ('agent','human','support ticket','angry','abusive','idiot','useless','stupid')):
-            cur=db.execute('INSERT INTO tickets(conversation_id,summary,priority) VALUES(?,?,?)',(cid,clean[:300],'high' if any(x in lower for x in ('angry','abusive','idiot','useless','stupid')) else 'normal'))
-            answer=f'Support ticket #{cur.lastrowid} created. A support specialist can review your request.'
+            cur=db.execute('INSERT INTO tickets(conversation_id,summary,priority) VALUES(?,?,?) RETURNING id',(cid,clean[:300],'high' if any(x in lower for x in ('angry','abusive','idiot','useless','stupid')) else 'normal'))
+            ticket_id=cur.fetchone()['id']
+            answer=f'Support ticket #{ticket_id} created. A support specialist can review your request.'
+            cards.append({'type':'ticket','ticket_id':ticket_id,'status':'open'})
         elif any(x in lower for x in ('my order','order status','my return','track my','my shipment','return my order')):
             order=verified_order(db,req.order_id,req.email)
             if not req.order_id or not req.email: answer='Please provide your order ID and the email used for the order in the verification fields.'
             elif not order: answer='We could not verify that order and email combination.'
             elif 'return' in lower:
-                answer=eligibility(db,order)+' Return conditions, hygiene and defect exceptions still apply. [returns.md, p. 1]'
+                result_text=eligibility(db,order)
+                answer=result_text+' Return conditions, hygiene and defect exceptions still apply. [returns.md, p. 1]'
+                cards.append({'type':'return','order_id':order['order_id'],'result':result_text})
                 citations=[{'document':'returns.md','page':1,'section':'Return window and conditions'}]
             elif any(x in lower for x in ('ship','track','delivery')):
                 ship=db.execute('SELECT carrier,status,tracking_id,eta FROM shipments WHERE order_id=?',(req.order_id,)).fetchone()
                 answer=('Shipment: '+', '.join(f'{k}: {ship[k]}' for k in ship.keys() if ship[k])) if ship else 'No shipment record is available for this order.'
-            else: answer=f"Order {order['order_id']}: {order['status']}; total ₹{order['total_inr']}."
+                if ship: cards.append({'type':'shipment',**dict(ship)})
+            else:
+                answer=f"Order {order['order_id']}: {order['status']}; total ₹{order['total_inr']}."
+                cards.append({'type':'order','order_id':order['order_id'],'status':order['status'],'total_inr':order['total_inr']})
         elif any(x in lower for x in ('recommend','suggest', 'budget', 'under ₹', 'under rs')):
             requirements=parse_request(message)
             if not requirements:
@@ -196,7 +233,16 @@ def chat(req:ChatRequest):
             else: answer='I could not find reliable evidence for that. Please provide the exact product name or ask for a support ticket.'
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'user',clean))
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'assistant',answer))
-    return {'conversation_id':cid,'answer':answer,'citations':citations,'recommendations':recommendation_data}
+    return {'conversation_id':cid,'answer':answer,'citations':citations,'recommendations':recommendation_data,'cards':cards}
+
+@app.get('/conversations/{conversation_id}/messages')
+def conversation_history(conversation_id:str,request:Request):
+    if not re.fullmatch(r'[a-f0-9]{64}',conversation_id): raise HTTPException(404,'Conversation not found')
+    with connect() as db:
+        if not authorize_conversation(db,conversation_id,request.cookies.get('vk_session')):
+            raise HTTPException(404,'Conversation not found')
+        rows=db.execute('SELECT role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 40',(conversation_id,)).fetchall()
+        return {'messages':[dict(row) for row in reversed(rows)]}
 
 @app.get('/documents/{document}')
 def document(document:str):
@@ -210,7 +256,7 @@ def document(document:str):
 def tickets(status:Literal['open','in progress','resolved']|None=None,authorization:str|None=Header(default=None)):
     admin_auth(authorization)
     with connect() as db:
-        return [dict(x) for x in db.execute('SELECT * FROM tickets WHERE (? IS NULL OR status=?) ORDER BY id DESC',(status,status))]
+        return [dict(x) for x in db.execute('SELECT * FROM tickets WHERE status=? ORDER BY id DESC',(status,))] if status else [dict(x) for x in db.execute('SELECT * FROM tickets ORDER BY id DESC')]
 
 @app.get('/admin/tickets/{ticket_id}')
 def ticket(ticket_id:int,authorization:str|None=Header(default=None)):

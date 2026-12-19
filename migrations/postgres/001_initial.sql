@@ -1,4 +1,4 @@
--- Preliminary PostgreSQL schema. Not applied or connected to the SQLite application.
+-- Private PostgreSQL runtime schema; applied by app.ingest_postgres.
 -- Keep all tables in a private schema; no anonymous API access is granted.
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS shopassist;

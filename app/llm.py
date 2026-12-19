@@ -27,7 +27,7 @@ def select_evidence(db, conversation_id, question, rows):
     try: cost=(inp*float(os.getenv('LLM_INPUT_USD_PER_MILLION','0'))+out*float(os.getenv('LLM_OUTPUT_USD_PER_MILLION','0')))/1_000_000
     except (ValueError, TypeError): cost=None
     if not os.getenv('LLM_INPUT_USD_PER_MILLION') or not os.getenv('LLM_OUTPUT_USD_PER_MILLION'): cost=None
-    db.execute('INSERT INTO llm_usage(conversation_id,model,input_tokens,output_tokens,estimated_cost,latency_ms,cache_hit) VALUES(?,?,?,?,?,?,0)',(conversation_id,data.get('model',model),inp,out,cost,round((time.monotonic()-started)*1000)))
+    db.execute('INSERT INTO llm_usage(conversation_id,model,input_tokens,output_tokens,estimated_cost,latency_ms,cache_hit) VALUES(?,?,?,?,?,?,FALSE)',(conversation_id,data.get('model',model),inp,out,cost,round((time.monotonic()-started)*1000)))
     try:
         call=data['choices'][0]['message']['tool_calls'][0]['function']
         if call['name']!='select_evidence': return None
