@@ -8,49 +8,49 @@ These are raw API outputs, not manually verified correct answers. Citation corre
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The manual states: External Displays: Up to 3: two through the USB4 ports and one through HDMI 2.1 [voltra_aerobook_14_manual.pdf, p. 1]
 
-Citations: []
+Citations: [{"document": "voltra_aerobook_14_manual.pdf", "page": 1, "section": "3. Specifications"}]
 
 ### Q02 — Can I connect two monitors to the Voltra AeroBook 14 Lite?
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The manual states: External Displays: 1 external display, through HDMI only, up to 4K at 30 Hz [voltra_aerobook_14_lite_manual.pdf, p. 1]
 
-Citations: []
+Citations: [{"document": "voltra_aerobook_14_lite_manual.pdf", "page": 1, "section": "3. Specifications"}]
 
 ### Q03 — Can the Pixelle View 27Q charge my laptop over USB-C?
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The manual states: Usb-C: None. This model has no USB-C port and cannot charge a laptop [pixelle_view_27q_manual.pdf, p. 1]
 
-Citations: []
+Citations: [{"document": "pixelle_view_27q_manual.pdf", "page": 1, "section": "3. Specifications"}]
 
 ### Q04 — Does the Nimbus Phone 9 come with a charger in the box?
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The box list says: Phone, usb-c cable, sim tool, quick start guide. [nimbus_phone_9_manual.pdf, p. 1] The charging specification separately says: 67 W wired; 67 W charger included in the box; no wireless charging [nimbus_phone_9_manual.pdf, p. 1]. The list and specification may be inconsistent; please confirm with support.
 
-Citations: []
+Citations: [{"document": "nimbus_phone_9_manual.pdf", "page": 1, "section": "2. In the box"}, {"document": "nimbus_phone_9_manual.pdf", "page": 1, "section": "3. Specifications"}]
 
 ### Q05 — My Voltra ProStation shows error E-087. What does it mean?
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ E-087: The CPU temperature crossed 100 °C and the system shut down to protect itself. [voltra_prostation_service_manual.pdf, p. 28] [voltra_prostation_service_manual.pdf, p. 29]
 
-Citations: []
+Citations: [{"document": "voltra_prostation_service_manual.pdf", "page": 28, "section": "Service guide: diagnostic error codes"}, {"document": "voltra_prostation_service_manual.pdf", "page": 29, "section": "Service guide: diagnostic error codes"}]
 
 ### Q06 — Will the Nimbus Smart TV 55 play an MKV file with HEVC video from a USB drive?
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The manual states: MKV            HEVC (H.265)             4K 60 fps                    Yes [nimbus_smart_tv_55_manual.pdf, p. 1]
 
-Citations: []
+Citations: [{"document": "nimbus_smart_tv_55_manual.pdf", "page": 1, "section": "Supported formats"}]
 
 ### Q07 — How many days do I have to return a product?
 
@@ -77,7 +77,9 @@ Citations: [{"document": "returns.md", "page": 1, "section": "1. Return window"}
 
 HTTP 200
 
- ## 1. Return window
+ For in-ear products, a broken hygiene seal excludes change-of-mind returns unless the product is defective. Was the hygiene seal broken? Eligibility also depends on the return window and condition. [returns.md, p. 1]
+
+## 1. Return window
 You can return most products within **7 days of delivery**. The window starts on the delivery date shown in your order and ends at 11:59 pm IST on day 7. [returns.md, p. 1]
 
 ## 2. Condition of the product
@@ -115,9 +117,9 @@ Citations: [{"document": "warranty.md", "page": 1, "section": "1. Manufacturer w
 
 HTTP 200
 
- I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.
+ The cited specifications do not state video playback battery life in hours; I cannot verify a number. [nimbus_phone_9_manual.pdf, p. 1]
 
-Citations: []
+Citations: [{"document": "nimbus_phone_9_manual.pdf", "page": 1, "section": "3. Specifications"}]
 
 ## recommendation_questions.json
 

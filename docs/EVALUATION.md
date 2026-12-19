@@ -1,35 +1,33 @@
-# Phase 2 evaluation (local, no provider key)
+# Phase 3 evaluation — offline, source-checked
 
-Reproduce: `python -m scripts.evaluate`. Raw responses are in `EVALUATION_OUTPUTS.md`. The provider was disabled because no key was configured, so these results do not measure LLM quality. The following is a conservative manual assessment against the original fictional PDF/Markdown documents; returning a relevant quotation without answering the question counts as a failure.
+Reproduce with `python -m scripts.evaluate`; raw API responses are in `EVALUATION_OUTPUTS.md`. The provider was disabled, and this is a manual assessment of these ten supplied examples, not an independent benchmark or a live-LLM evaluation. Q04 is treated as a qualified pass because the documents conflict and the assistant discloses both statements instead of asserting certainty.
 
-| ID | Result | Source check / explanation |
+| ID | Local result | Original source and phase 2 failure cause |
 |---|---|---|
-| Q01 | Fail | No answer. AeroBook 14 manual p. 1 lists up to three displays. |
-| Q02 | Fail | No answer. AeroBook 14 Lite manual p. 1 lists one external display. |
-| Q03 | Fail | No answer. View 27Q manual p. 1 says it has no USB-C and cannot charge a laptop. |
-| Q04 | Fail | No answer. Nimbus Phone 9 manual p. 1 contains a conflicting box list and charging specification; the latter says a charger is included. This needs explicit conflict handling rather than a guess. |
-| Q05 | Fail | No answer. ProStation service manual pp. 28–29 contain E-087 details; page-boundary table context needs careful review. |
-| Q06 | Fail | No answer. Nimbus Smart TV 55 manual p. 2 says MKV with HEVC plays from USB up to 4K 60 fps. |
-| Q07 | Pass | Returns policy §1 says seven days; response cites the actual section using synthetic Markdown p. 1. |
-| Q08 | Fail | Response quotes the relevant hygiene-seal exception (returns policy §3) but doesn't ask whether the seal is broken or give an explicit conditional answer. |
-| Q09 | Pass | Warranty policy §2 excludes cracked screens; response also notes the optional protection plan (§3), with valid citations. |
-| Q10 | Fail | The phone manual doesn't state video playback hours in extracted pages 1–4; the assistant declines to verify, but does not explicitly explain the missing specification or cite the source inspected. |
+| Q01 | Pass | `voltra_aerobook_14_manual.pdf` p. 1 §3: up to three displays. Previously answer synthesis failed without a provider. |
+| Q02 | Pass | `voltra_aerobook_14_lite_manual.pdf` p. 1 §3: one external display. Previously synthesis failed; product-aware selection prevents confusing Lite with the base model. |
+| Q03 | Pass | `pixelle_view_27q_manual.pdf` p. 1 §3: no USB-C; cannot charge laptop. Previously synthesis failed. |
+| Q04 | Qualified pass | `nimbus_phone_9_manual.pdf` p. 1 §§2–3: box list omits the charger while the charging spec explicitly says included. Answer quotes both and asks for confirmation. Previously synthesis failed; source inconsistency remains. |
+| Q05 | Pass | `voltra_prostation_service_manual.pdf` pp. 28–29: the exact code heading ends p. 28; the meaning on p. 29 states CPU temperature crossed 100 °C and shutdown protected the system. Previous page chunking separated code from meaning; the new reader uses adjacent pages. |
+| Q06 | Pass | `nimbus_smart_tv_55_manual.pdf` p. 1 §3.1 contains the matching MKV/HEVC/4K 60 fps/Yes row; p. 2 also has an explicit USB note. Previously table context and synthesis failed. |
+| Q07 | Pass | `returns.md` §1, synthetic p. 1: seven-day window. |
+| Q08 | Pass | `returns.md` §3, synthetic p. 1: broken hygiene seal disqualifies a change-of-mind in-ear return unless defective. The answer asks whether the seal was broken and notes other conditions. |
+| Q09 | Pass | `warranty.md` §2, synthetic p. 1: cracked screens excluded from manufacturer warranty; optional protection plan discussed separately in §3. |
+| Q10 | Pass | `nimbus_phone_9_manual.pdf` p. 1 §3: battery capacity is given, but no video playback hours; extracted text from all four pages was checked for that phrase. Answer acknowledges the missing number instead of inventing it. |
 
-**Score: 2/10**, conservatively assessed for this no-provider run. No provider-backed score is claimed.
+**Manual local assessment: 10/10**, including the qualified pass for Q04. This assesses only the supplied examples and should not be interpreted as general accuracy. The generic extractive rules have a bounded vocabulary, and the LLM path was not exercised.
 
-## Recommendation results, checked against inventory and manual p. 1
+## Four official recommendation questions
 
-- R01: no qualifying match. Closest evidenced alternative **Voltra AeroBook 14**, ₹68,990, stock 64, ₹8,990 over budget; p. 1 states up to three displays. The Lite supports only one. Coding suitability is not independently established.
-- R02: **Auron Pulse ANC**, ₹8,990, stock 44; p. 1 states hybrid active noise cancelling.
-- R03: no qualifying match. Closest evidenced alternative **Nimbus Phone 9 Pro**, ₹49,999, stock 85, ₹9,999 over budget; p. 1 states 15 W wireless charging.
-- R04: **Pixelle View 27Q**, ₹24,990, stock 72; p. 1 states 165 Hz.
+- R01: no qualifying match with verified feature evidence. Closest: Voltra AeroBook 14, ₹68,990, stock 64, ₹8,990 over budget; manual p. 1 says up to three displays. Coding suitability is not separately established.
+- R02: Auron Pulse ANC, ₹8,990, stock 44; manual p. 1 states hybrid active noise cancelling.
+- R03: no qualifying match with verified feature evidence. Closest: Nimbus Phone 9 Pro, ₹49,999, stock 85, ₹9,999 over budget; manual p. 1 states 15 W wireless charging.
+- R04: Pixelle View 27Q, ₹24,990, stock 72; manual p. 1 states 165 Hz.
 
-The values and quotations above were checked against the supplied CSV and PDF files; this is not proof of catalog completeness, because 275 products lack manuals. Unsupported requested features are rejected. The feature vocabulary is deliberately small, and the parser does not establish subjective coding/gaming suitability.
+Prices and stock were checked against the provided products CSV and feature quotations against the original PDFs. This does not establish complete catalog coverage; 275 products lack manuals, and subjective coding/gaming suitability is not independently verified. The optional numerical rule supports explicit `at least N Hz`; ambiguous numeric phrasings still fail closed.
 
-## Five custom tests
+## Tests and usage
 
-The `test_mandatory_custom_behavior` test passes for one example each of wrong email, prompt injection, out-of-scope question, abusive message and ambiguous product name. These examples are not evidence of comprehensive safety against varied phrasings.
+25 automated tests passed locally, including the 16 prior tests, the five supplied custom examples, identity, return boundaries, duplicate ingestion, local rate limiting, source extraction and mocked provider responses. They do not establish comprehensive adversarial security. Two consecutive ingestion runs reported identical counts: 300 products, 500 customers, 1,000 orders, 1,665 order items, 956 shipments and 215 document chunks.
 
-## Outstanding evaluation work
-
-Configure an API key securely and allow network access to the chosen provider; rerun all ten, independently check model-selected quotations and score again. Expand tests for return policy edge cases, malicious tool responses, session theft, rate limiting, long PDF table relationships and incomplete extraction. No live provider tokens, costs or latency have been measured.
+No provider credentials were configured and the sandbox blocks outbound access to the Gemini host. Real provider token counts, latency and costs remain **unmeasured**; mock usage is not a live measurement.
