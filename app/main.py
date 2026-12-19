@@ -3,14 +3,39 @@ import hmac, os, re, sqlite3, secrets
 from datetime import date
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from .ingest import DB, DATA
 from .recommendations import parse_request, recommend
 from .llm import select_evidence
+from .extractive import answer_product
+from .rate_limit import RateLimiter
 
 app=FastAPI(title='VoltKart ShopAssist')
+limiter=RateLimiter()
+
+def assert_supported_deployment():
+    # SQLite is writable local state, and Vercel serverless filesystems are ephemeral.
+    # Fail closed until a supported persistent backend is implemented.
+    if os.getenv('VERCEL'):
+        raise RuntimeError('Vercel deployment is disabled: a persistent database backend is required')
+
+@app.on_event('startup')
+def deployment_guard():
+    assert_supported_deployment()
+
+
+@app.middleware('http')
+async def limit_requests(request:Request,call_next):
+    if request.url.path=='/chat' or request.url.path.startswith('/admin/tickets'):
+        try: limit=max(1,int(os.getenv('RATE_LIMIT_PER_MINUTE','120')))
+        except ValueError: limit=120
+        peer=request.client.host if request.client else 'unknown'
+        if not limiter.allow(peer,limit):
+            return JSONResponse(status_code=429,content={'detail':'Too many requests. Please try again later.'},headers={'Retry-After':'60'})
+    return await call_next(request)
+
 
 def connect():
     db=sqlite3.connect(os.getenv('DATABASE_PATH',str(DB)),timeout=10)
@@ -68,9 +93,15 @@ def public_policy(db, text):
     elif 'shipping policy' in lower or 'delivery charges' in lower:
         name='shipping.md'; sections=['1. Delivery charges','2. Delivery times']
     if not name: return None
+    prefix=''
+    if name=='returns.md':
+        products=db.execute("SELECT name,category FROM products WHERE manual_file IS NOT NULL").fetchall()
+        item=next((p for p in sorted(products,key=lambda p:len(p['name']),reverse=True) if p['name'].lower() in lower),None)
+        if item and item['category'].lower() in ('earbuds','in-ear headphones'):
+            prefix='For in-ear products, a broken hygiene seal excludes change-of-mind returns unless the product is defective. Was the hygiene seal broken? Eligibility also depends on the return window and condition. [returns.md, p. 1]\n\n'
     rows=db.execute('SELECT * FROM doc_chunks WHERE document=? AND section IN ('+','.join('?' for _ in sections)+') ORDER BY id',(name,*sections)).fetchall()
     if not rows: return None
-    return ('\n\n'.join(row['content']+f" [{name}, p. 1]" for row in rows), [{'document':name,'page':1,'section':row['section']} for row in rows])
+    return (prefix+'\n\n'.join(row['content']+f" [{name}, p. 1]" for row in rows), [{'document':name,'page':1,'section':row['section']} for row in rows])
 
 def ambiguous_product(db, text):
     """Ask about a named family when no full catalog product name was given."""
@@ -149,6 +180,8 @@ def chat(req:ChatRequest):
             answer,citations=policy
         elif (clarification:=ambiguous_product(db,message)):
             answer=clarification
+        elif (offline:=answer_product(db,message)):
+            answer,citations=offline
         else:
             rows=search(db,message)
             if rows:
