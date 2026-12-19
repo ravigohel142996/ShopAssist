@@ -1,0 +1,3 @@
+# Evaluation status
+
+The 10 official evaluation questions and four recommendation questions were run; see `EVALUATION_OUTPUTS.md` for actual responses and source references. None have yet been manually verified against the PDFs, so correctness and citation scores are pending. Recommendation capability is not implemented; those outputs are not recommendations and should be regarded as failures against the requirement. Five required custom checks: wrong email and one injection test are automated; out-of-scope, abusive, and ambiguous product tests remain pending. The test suite exercises basic return boundaries, identity, admin denial, idempotent ingestion, and document serving; it does not yet cover all required edge cases.

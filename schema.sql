@@ -1,0 +1,18 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS products (product_id TEXT PRIMARY KEY,name TEXT NOT NULL,brand TEXT,category TEXT NOT NULL,price_inr INTEGER NOT NULL CHECK(price_inr>=0),mrp_inr INTEGER,warranty_months INTEGER,returnable TEXT NOT NULL CHECK(returnable IN ('true','false')),stock INTEGER NOT NULL CHECK(stock>=0),manual_file TEXT,short_description TEXT);
+CREATE TABLE IF NOT EXISTS customers (customer_id TEXT PRIMARY KEY,full_name TEXT,email TEXT NOT NULL,phone TEXT,city TEXT,created_at TEXT);
+CREATE TABLE IF NOT EXISTS orders (order_id TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES customers(customer_id),customer_email TEXT NOT NULL,order_date TEXT,status TEXT,delivered_at TEXT,total_inr INTEGER CHECK(total_inr>=0),payment_method TEXT,razorpay_payment_id TEXT,shipping_city TEXT,items TEXT);
+CREATE TABLE IF NOT EXISTS order_items (order_id TEXT REFERENCES orders(order_id),line_no INTEGER,product_id TEXT NOT NULL REFERENCES products(product_id),quantity INTEGER NOT NULL CHECK(quantity>0),unit_price_inr INTEGER CHECK(unit_price_inr>=0),PRIMARY KEY(order_id,line_no));
+CREATE TABLE IF NOT EXISTS shipments (tracking_id TEXT PRIMARY KEY,order_id TEXT NOT NULL UNIQUE REFERENCES orders(order_id),carrier TEXT,status TEXT,last_update TEXT,eta TEXT);
+CREATE TABLE IF NOT EXISTS doc_chunks (id INTEGER PRIMARY KEY,document TEXT NOT NULL,page INTEGER NOT NULL,section TEXT NOT NULL,content TEXT NOT NULL,UNIQUE(document,page,section,content));
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(content,document,content='doc_chunks',content_rowid='id');
+CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id),role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id),summary TEXT NOT NULL,priority TEXT NOT NULL CHECK(priority IN ('normal','high')),status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in progress','resolved')),created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS llm_usage (id INTEGER PRIMARY KEY,conversation_id TEXT REFERENCES conversations(id),model TEXT,input_tokens INTEGER,output_tokens INTEGER,estimated_cost REAL,latency_ms INTEGER,cache_hit INTEGER,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items(product_id);
+CREATE INDEX IF NOT EXISTS idx_products_category_stock ON products(category,stock,price_inr);
+CREATE INDEX IF NOT EXISTS idx_chunks_document ON doc_chunks(document,page);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,id);
+CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status,created_at);
