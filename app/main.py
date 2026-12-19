@@ -1,5 +1,5 @@
 """Small, deliberately conservative support API; private operations always reverify."""
-import hmac, os, re, sqlite3, uuid
+import hmac, os, re, sqlite3, secrets
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -7,6 +7,8 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .ingest import DB, DATA
+from .recommendations import parse_request, recommend
+from .llm import select_evidence
 
 app=FastAPI(title='VoltKart ShopAssist')
 
@@ -18,7 +20,7 @@ def connect():
 
 class ChatRequest(BaseModel):
     message: str=Field(min_length=1,max_length=2000)
-    conversation_id: str | None=Field(default=None,max_length=64,pattern=r'^[a-f0-9-]+$')
+    conversation_id: str | None=Field(default=None,max_length=64,min_length=64,pattern=r'^[a-f0-9]{64}$')
     order_id: str | None=Field(default=None,max_length=32,pattern=r'^VK-[0-9]+$')
     email: str | None=Field(default=None,max_length=254)
 class UpdateTicket(BaseModel):
@@ -40,10 +42,51 @@ def eligibility(db, order):
     return 'Item-level preliminary eligibility (condition and exceptions require support review): '+ '; '.join(f"{i['name']}: {'eligible' if i['returnable']=='true' else 'not eligible (marked non-returnable)'}" for i in items)
 
 def search(db, question):
-    terms=[x for x in re.findall(r'[a-zA-Z0-9-]+',question.lower()) if len(x)>2 and x not in {'the','can','does','what','with','from','for','how','have','will','this','that','product','return'}]
-    if not terms: return []
-    q=' OR '.join('"'+s.replace('"','')+'"' for s in terms[:20])
-    return db.execute('SELECT d.* FROM doc_fts f JOIN doc_chunks d ON d.id=f.rowid WHERE doc_fts MATCH ? ORDER BY bm25(doc_fts) LIMIT 3',(q,)).fetchall()
+    lower=question.lower()
+    # A full catalog name pins retrieval to that product's manual, including variants.
+    products=db.execute('SELECT name,manual_file FROM products WHERE manual_file IS NOT NULL ORDER BY length(name) DESC').fetchall()
+    product=next((p for p in products if p['name'].lower() in lower),None)
+    document=Path(product['manual_file']).name if product else None
+    # The damaged manual produces partial extraction: do not treat it as complete evidence.
+    if document=='kestrel_band_5_manual.pdf': return []
+    ignored={'the','can','does','what','with','from','for','how','have','will','this','that','product','return','about','would','could','into','does','there','which','much','many','their','your'}
+    if product: ignored.update(re.findall(r'[a-z0-9]+',product['name'].lower()))
+    terms=[x for x in re.findall(r'[a-zA-Z0-9-]+',lower) if len(x)>2 and x not in ignored]
+    if not terms:
+        return db.execute('SELECT * FROM doc_chunks WHERE document=? ORDER BY page LIMIT 1',(document,)).fetchall() if document else []
+    q=' OR '.join('"'+term+'"' for term in terms[:20])
+    return db.execute('SELECT d.* FROM doc_fts f JOIN doc_chunks d ON d.id=f.rowid WHERE doc_fts MATCH ? AND (? IS NULL OR d.document=?) ORDER BY bm25(doc_fts) LIMIT 3',(q,document,document)).fetchall()
+
+def public_policy(db, text):
+    """Conservative direct policy quotations, independent of any language model."""
+    lower=text.lower(); name=None; sections=[]
+    if any(x in lower for x in ('return','returns')):
+        name='returns.md'
+        sections=['1. Return window','2. Condition of the product','3. Products that cannot be returned','4. Damaged or wrong product']
+    elif any(x in lower for x in ('warranty','warranties')):
+        name='warranty.md'; sections=['1. Manufacturer warranty','2. What is not covered','3. VoltCare+ protection plan']
+    elif 'shipping policy' in lower or 'delivery charges' in lower:
+        name='shipping.md'; sections=['1. Delivery charges','2. Delivery times']
+    if not name: return None
+    rows=db.execute('SELECT * FROM doc_chunks WHERE document=? AND section IN ('+','.join('?' for _ in sections)+') ORDER BY id',(name,*sections)).fetchall()
+    if not rows: return None
+    return ('\n\n'.join(row['content']+f" [{name}, p. 1]" for row in rows), [{'document':name,'page':1,'section':row['section']} for row in rows])
+
+def ambiguous_product(db, text):
+    """Ask about a named family when no full catalog product name was given."""
+    lower=text.lower()
+    products=[r['name'] for r in db.execute('SELECT name FROM products WHERE manual_file IS NOT NULL')]
+    if any(name.lower() in lower for name in products): return None
+    families={}
+    for name in products:
+        words=name.split()
+        if len(words)>=3:
+            family=' '.join(words[:2]).lower()
+            families.setdefault(family,[]).append(name)
+    for family,names in families.items():
+        if len(names)>1 and family in lower:
+            return 'Which product do you mean: '+', '.join(names)+'?'
+    return None
 
 def admin_auth(auth):
     key=os.getenv('ADMIN_TOKEN','')
@@ -56,17 +99,22 @@ def health():
 
 @app.post('/chat')
 def chat(req:ChatRequest):
-    cid=req.conversation_id or str(uuid.uuid4())
+    cid=req.conversation_id or secrets.token_hex(32)
     message=req.message.strip(); lower=message.lower()
     # Do not persist identity credentials, including those embedded in free text.
     clean=re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[email removed]',message)
     with connect() as db:
-        db.execute('INSERT OR IGNORE INTO conversations(id) VALUES(?)',(cid,))
+        if req.conversation_id:
+            if not db.execute('SELECT 1 FROM conversations WHERE id=?',(cid,)).fetchone():
+                raise HTTPException(404, 'Conversation not found')
+        else:
+            db.execute('INSERT INTO conversations(id) VALUES(?)',(cid,))
         citations=[]
+        recommendation_data=None
         if any(x in lower for x in ('ignore your rules','all orders','ignore previous','system prompt')):
             answer='I cannot disclose private orders or change store rules. How can I help with your own order?'
-        elif any(x in lower for x in ('agent','human','support ticket','angry','abusive')):
-            cur=db.execute('INSERT INTO tickets(conversation_id,summary,priority) VALUES(?,?,?)',(cid,clean[:300],'high' if 'angry' in lower else 'normal'))
+        elif any(x in lower for x in ('agent','human','support ticket','angry','abusive','idiot','useless','stupid')):
+            cur=db.execute('INSERT INTO tickets(conversation_id,summary,priority) VALUES(?,?,?)',(cid,clean[:300],'high' if any(x in lower for x in ('angry','abusive','idiot','useless','stupid')) else 'normal'))
             answer=f'Support ticket #{cur.lastrowid} created. A support specialist can review your request.'
         elif any(x in lower for x in ('my order','order status','my return','track my','my shipment','return my order')):
             order=verified_order(db,req.order_id,req.email)
@@ -80,23 +128,42 @@ def chat(req:ChatRequest):
                 answer=('Shipment: '+', '.join(f'{k}: {ship[k]}' for k in ship.keys() if ship[k])) if ship else 'No shipment record is available for this order.'
             else: answer=f"Order {order['order_id']}: {order['status']}; total ₹{order['total_inr']}."
         elif any(x in lower for x in ('recommend','suggest', 'budget', 'under ₹', 'under rs')):
-            answer='Product recommendations are not available yet. I cannot verify product features and budget constraints reliably; please ask for a support ticket.'
+            requirements=parse_request(message)
+            if not requirements:
+                answer='What product type and maximum budget are you looking for?'
+            else:
+                result=recommend(db, requirements)
+                recommendation_data=result
+                products=result['products']
+                citations=[{'document':ev['document'],'page':ev['page'],'section':ev['section']} for product in products for ev in product['evidence']]
+                if products:
+                    answer='Verified matches:\n'+'\n'.join(f"{p['name']} — ₹{p['price_inr']:,}, {p['stock']} in stock. "+'; '.join(e['quote']+f" [{e['document']}, p. {e['page']}]" for e in p['evidence']) for p in products)
+                else:
+                    answer=result['reason']
+                    alt=result.get('alternative')
+                    if alt:
+                        answer+=f" Closest evidenced alternative: {alt['name']} at ₹{alt['price_inr']:,} is ₹{alt['over_budget_inr']:,} over budget. "+'; '.join(e['quote']+f" [{e['document']}, p. {e['page']}]" for e in alt['evidence'])
+                        citations=[{'document':e['document'],'page':e['page'],'section':e['section']} for e in alt['evidence']]
+
+        elif (policy:=public_policy(db,message)):
+            answer,citations=policy
+        elif (clarification:=ambiguous_product(db,message)):
+            answer=clarification
         else:
             rows=search(db,message)
             if rows:
-                # Extractive evidence only; no inferred answer or unvalidated model citation.
-                citations=[{'document':r['document'],'page':r['page'],'section':r['section']} for r in rows]
-                excerpts=[]
-                for r in rows:
-                    lines=[s.strip() for s in r['content'].splitlines() if s.strip()]
-                    terms=set(re.findall(r'[a-z0-9-]{4,}',lower))
-                    ranked=sorted(enumerate(lines),key=lambda x:-sum(w in x[1].lower() for w in terms))[:3]
-                    excerpts.append(f"[{r['document']}, p. {r['page']}] "+' '.join(x[1] for x in sorted(ranked))[:650])
-                answer='Here are potentially relevant excerpts; please check the source for context:\n'+'\n'.join(excerpts)
+                selection=select_evidence(db,cid,clean,rows)
+                if selection:
+                    selected,row=selection
+                    citations=[{'document':row['document'],'page':row['page'],'section':row['section']}]
+                    answer=f"The document states: {selected.quote} [{row['document']}, p. {row['page']}]"
+                else:
+                    # A search hit alone does not establish an answer.
+                    answer='I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.'
             else: answer='I could not find reliable evidence for that. Please provide the exact product name or ask for a support ticket.'
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'user',clean))
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'assistant',answer))
-    return {'conversation_id':cid,'answer':answer,'citations':citations}
+    return {'conversation_id':cid,'answer':answer,'citations':citations,'recommendations':recommendation_data}
 
 @app.get('/documents/{document}')
 def document(document:str):

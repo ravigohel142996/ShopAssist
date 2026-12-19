@@ -1,6 +1,6 @@
 # ShopAssist / VoltKart — prototype, not production-ready
 
-A small FastAPI and SQLite prototype for the fictional VoltKart support assignment. This is **not a complete submission**: document answers are unverified extracts, recommendations are unavailable, and multiple security and deployment requirements remain open. See [raw evaluation outputs](docs/EVALUATION_OUTPUTS.md), [data audit](docs/DATA_AUDIT.md), [walkthrough script](docs/WALKTHROUGH.md), and [interview notes](docs/INTERVIEW.md).
+A small FastAPI and SQLite prototype for the fictional VoltKart support assignment. This is **not a complete submission**: document answers are not reliably verified, recommendations support only a limited feature vocabulary, and multiple security and deployment requirements remain open. See [raw evaluation outputs](docs/EVALUATION_OUTPUTS.md), [data audit](docs/DATA_AUDIT.md), [walkthrough script](docs/WALKTHROUGH.md), and [interview notes](docs/INTERVIEW.md).
 
 ## Architecture
 
@@ -14,7 +14,7 @@ flowchart LR
   API --> DOC[Original documents]
 ```
 
-SQLite is used for local reproducibility, not persistent cloud deployment. The UI uses plain HTML/CSS/JS rather than React to minimize dependencies. No LLM is integrated; search returns literal snippets, not synthesized answers. The Supabase and Vercel connectors were inspected, but no project or deployment was created.
+SQLite is used for local reproducibility, not persistent cloud deployment. The UI uses plain HTML/CSS/JS rather than React to minimize dependencies. An optional OpenAI-compatible model may select a verbatim evidence quote through a validated tool call; without a configured provider, unsupported product questions fail closed. The integration is mocked in tests but has not been tested against a live provider. The Supabase and Vercel connectors were inspected, but no project or deployment was created.
 
 ## Local setup
 
@@ -43,16 +43,28 @@ On two successive imports, actual counts were unchanged: products 300, customers
 
 ## API and business rules
 
-`POST /chat` accepts `{message, conversation_id?, order_id?, email?}`. Each private order operation re-checks the order ID and email against both the order and customer rows. Return eligibility checks delivery state, missing/future dates, a seven-day window using the fixed date, and each line's returnable flag. It is preliminary: physical condition, hygiene seals and defective-item exceptions require support review. No model can override it because there is no model. Order, shipping and return access do not use a model-generated authorization flag.
+`POST /chat` accepts `{message, conversation_id?, order_id?, email?}`. Each private order operation re-checks the order ID and email against both the order and customer rows. Return eligibility checks delivery state, missing/future dates, a seven-day window using the fixed date, and each line's returnable flag. It is preliminary: physical condition, hygiene seals and defective-item exceptions require support review. Model tools cannot invoke or override private order operations. Order, shipping and return access do not use a model-generated authorization flag.
 
-`GET /health` checks database connectivity. `/documents/{name}` serves supplied documents. `/admin/tickets` (GET with optional status), `/admin/tickets/{id}` (GET and PATCH) require `Authorization: Bearer <ADMIN_TOKEN>`. The admin page keeps the entered token in page memory. Ticket data and messages persist locally in SQLite. `llm_usage` is reserved but unused. No refunds are implemented.
+`GET /health` checks database connectivity. `/documents/{name}` serves supplied documents. `/admin/tickets` (GET with optional status), `/admin/tickets/{id}` (GET and PATCH) require `Authorization: Bearer <ADMIN_TOKEN>`. The admin page keeps the entered token in page memory. Ticket data and messages persist locally in SQLite. `llm_usage` stores provider-reported token counts, latency and an estimated cost when both prices are configured. No refunds are implemented.
 
 ## Evaluation and costs
 
-The 10 official questions and four recommendation requests were executed via the API; raw output is in `docs/EVALUATION_OUTPUTS.md`. They have **not** been manually verified against original documents, so no pass score is claimed. Recommendation requests are not supported. Automated tests: 7 passed, 6 warnings locally; see CI for subsequent results. Two custom checks (wrong email and prompt injection) are covered, but the required out-of-scope, abusive and ambiguous product checks are not complete. There are no live model calls; provider token usage, latency and cost per chat are **not measured**. There is no answer cache or provider configuration.
+The 10 official questions and four recommendation requests were executed with the provider disabled; raw output is in `docs/EVALUATION_OUTPUTS.md` and manual source checks in `docs/EVALUATION.md`. Conservative official-question score: 2/10; recommendation results include two qualifying products and two over-budget alternatives. The five specified custom examples are automated. Automated suite: 16 passed, 6 warnings locally. There are no live model calls; real provider usage and cost per chat are **not measured**. There is no answer cache.
 
 ## Security and limitations
 
-This is a prototype for fictional data only. Email+order ID is the brief's minimum check, not strong customer authentication. There is no rate limiting, session authentication, expiry, CSRF protection, real admin identity management or brute-force protection. A caller can supply arbitrary conversation IDs, so do not assume conversation isolation or expose real data. Email addresses in messages are redacted, but other sensitive content may remain. FTS output can be irrelevant, incomplete, or misleading; it must not be treated as a verified answer. No prompt-injection defense beyond a narrow keyword refusal is claimed. Markdown served directly may download rather than open at a page. No natural language requirement extraction, recommendation ranking, Hindi support, structured tool calling, LLM context memory, public answer cache, real refunds, or comprehensive automated security suite has been implemented.
+This is a prototype for fictional data only. Email+order ID is the brief's minimum check, not strong customer authentication. There is no rate limiting, session authentication, expiry, CSRF protection, real admin identity management or brute-force protection. New conversations receive a server-generated 256-bit bearer identifier; existing conversation IDs must already exist. Possession of this identifier grants access to that conversation, so it must be treated as a secret. There is no independent authenticated session or expiration; do not expose real data. Email addresses in messages are redacted, but other sensitive content may remain. FTS output can be irrelevant or incomplete; exact quote validation confirms provenance, not semantic correctness. It must not be treated as a verified answer. No prompt-injection defense beyond a narrow keyword refusal is claimed. Markdown served directly may download rather than open at a page. Recommendation extraction is a conservative local parser with a small feature vocabulary and fail-closed unknown terms; it does not capture arbitrary natural language needs. Hindi support, general tool calling, LLM conversation memory, public answer cache, real refunds, and a comprehensive security suite remain unimplemented.
 
 For deployment, first implement a proper authenticated session and admin identity, rate limits, secure logging, safe document handling and complete evaluation; migrate to a dedicated persistent PostgreSQL service and adapt schema, ingestion and full-text search. Run the API on a persistent service behind HTTPS, configure secrets in its secret manager, and serve the UI on the same origin or configure explicit trusted origins. Vercel's ephemeral filesystem cannot persist this SQLite database. No deployment URL is claimed.
+
+## Phase 2 provider configuration
+
+Optionally configure `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_INPUT_USD_PER_MILLION`, and `LLM_OUTPUT_USD_PER_MILLION` as secure environment variables. Do not enter credentials in chat or commit them. The model receives a redacted question and at most three public document pages (4,000 characters per page); its only allowed tool is a Pydantic-validated selection of an exact quote from one page. The server validates the quote against that page before returning it and derives the citation itself. These checks prevent invented references, but **do not prove the quote answers the question**. Missing key, network failure, or invalid tool output fails closed. Provider-reported usage is stored only after successful HTTP responses, and cost is an estimate only if both prices are configured. A live provider has not been tested; this sandbox's outbound host restriction also blocks the default provider endpoint.
+
+## Phase 2 continuation checklist
+
+1. Provide a provider key through a secure environment and run live provider tests in an environment with outbound access; review all ten answers and citations.
+2. Add provider-backed structured requirement extraction with a secure unknown-feature fallback; expand the evidence model beyond quick-reference fields. Verify manual table row context and handle ambiguous product families comprehensively.
+3. Implement independently authenticated, expiring sessions, throttling, robust prompt-injection controls, safe context memory, caching, and production-grade admin auth.
+4. Migrate SQLite and FTS to dedicated PostgreSQL with durable storage, migrations, backups and access policies; implement and verify deployment.
+5. Complete responsive cards, multilingual flows, expanded security tests, comprehensive policy handling and optional test-mode refunds.
