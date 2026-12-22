@@ -30,3 +30,7 @@ The sandbox cannot reach the Gemini endpoint and has no configured key. After co
 - [Draft PR](https://github.com/ravigohel142996/ShopAssist/pull/1) — not merged.
 
 Setting `DATABASE_URL` only in Vercel does **not** load the fictional CSV/PDF data. The one-time `python -m app.ingest_postgres` command must run in a trusted environment that can connect to Supabase, with `DATABASE_URL` supplied privately; run it twice and check counts. The current agent sandbox has neither the database credential nor outbound access to Supabase. Do not enable public traffic until cloud and security verification are complete.
+
+## Connected project update
+
+The Vercel project is linked to `ravigohel142996/ShopAssist`; `DATABASE_URL` and `ADMIN_TOKEN` are configured as sensitive variables for Preview and Production, but their values were not inspected or validated. A manual API deployment request from the Arena branch with no target was unexpectedly classified by Vercel as Production. It was immediately canceled before alias assignment; do not assume omitted target means Preview for the first deployment. Use the linked branch's Git-triggered preview and verify its target before sharing. Data import and functional cloud verification remain pending.
