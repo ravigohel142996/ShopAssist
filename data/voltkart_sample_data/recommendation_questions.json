@@ -1,0 +1,18 @@
+[
+  {
+    "id": "R01",
+    "question": "My budget is ₹60,000. I need a laptop for coding and I want to use two external monitors."
+  },
+  {
+    "id": "R02",
+    "question": "I fly a lot. Suggest noise cancelling headphones under ₹10,000."
+  },
+  {
+    "id": "R03",
+    "question": "I want a phone under ₹40,000 that supports wireless charging."
+  },
+  {
+    "id": "R04",
+    "question": "Need a monitor for gaming with a high refresh rate, budget around ₹30,000."
+  }
+]
