@@ -1,5 +1,5 @@
 """Small, deliberately conservative support API; private operations always reverify."""
-import hashlib, hmac, os, re, secrets, time
+import hashlib, hmac, logging, os, re, secrets, time
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -16,6 +16,7 @@ from .database import connect
 
 app=FastAPI(title='VoltKart ShopAssist')
 limiter=RateLimiter()
+logger=logging.getLogger(__name__)
 
 def assert_supported_deployment():
     # SQLite is writable local state, and Vercel serverless filesystems are ephemeral.
@@ -39,8 +40,10 @@ async def limit_requests(request:Request,call_next):
                 with connect() as db: return allow_postgres(db,peer,limit)
             return limiter.allow(peer,limit)
         try: allowed=await run_in_threadpool(permitted)
-        except Exception:
-            return JSONResponse(status_code=503,content={'detail':'Service temporarily unavailable.'})
+        except Exception as exc:
+            # Log only the exception type; driver messages can contain credentials.
+            logger.error('Request limiter unavailable (%s)',type(exc).__name__)
+            return JSONResponse(status_code=503,content={'detail':'Service temporarily unavailable.'},headers={'Cache-Control':'no-store, private'})
         if not allowed:
             return JSONResponse(status_code=429,content={'detail':'Too many requests. Please try again later.'},headers={'Retry-After':'60'})
     result=await call_next(request)
@@ -151,7 +154,12 @@ def admin_auth(auth):
 
 @app.get('/health')
 def health():
-    with connect() as db: db.execute('SELECT 1').fetchone()
+    try:
+        with connect() as db: db.execute('SELECT 1').fetchone()
+    except Exception as exc:
+        # Never expose DSNs or database exception messages to clients or logs.
+        logger.error('Health database check failed (%s)',type(exc).__name__)
+        raise HTTPException(503,'Database unavailable') from None
     return {'status':'ok'}
 
 def session_digest(token):
