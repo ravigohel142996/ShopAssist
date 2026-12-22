@@ -81,4 +81,4 @@ See [pre-flight and before/after evidence](docs/PREFLIGHT_PHASE5.md), [deploymen
 
 ### Preview and sample-data import
 
-The Preview deployment has built but remains behind Vercel login and has not been functionally verified. The Supabase database is still empty. See [protected-preview verification and SQL-editor import](docs/DEPLOYMENT.md#protected-preview-verification-and-sql-editor-import) for a credential-free, transaction-wrapped SQL export option and exact expected counts. Do not promote Preview or use real customer data.
+The Preview deployment has built but remains behind Vercel login and has not been functionally verified. Supabase contains one sample product from an idempotency probe; the full dataset has not been imported. See [protected-preview verification and SQL-editor import](docs/DEPLOYMENT.md#protected-preview-verification-and-sql-editor-import) for a credential-free, transaction-wrapped SQL export option and exact expected counts. Do not promote Preview or use real customer data.
