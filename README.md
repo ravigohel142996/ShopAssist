@@ -77,8 +77,8 @@ PostgreSQL migrations, ingestion, search and database-backed counters were exerc
 
 ## Fresh Phase 5 audit
 
-See [pre-flight and before/after evidence](docs/PREFLIGHT_PHASE5.md), [deployment setup and direct dashboard links](docs/DEPLOYMENT.md), and [requirements status](docs/REQUIREMENTS_STATUS.md). The dedicated Supabase schema exists but is empty; the Vercel project has no deployment. No live provider results or public app link are available.
+See [pre-flight and before/after evidence](docs/PREFLIGHT_PHASE5.md), [deployment setup and direct dashboard links](docs/DEPLOYMENT.md), and [requirements status](docs/REQUIREMENTS_STATUS.md). The dedicated Supabase schema has a partial import, and the Vercel Preview is protected; application-to-database connectivity has not been verified. No live provider results are available. See [readiness report](docs/READINESS.md).
 
 ### Preview and sample-data import
 
-The Preview deployment has built but remains behind Vercel login and has not been functionally verified. Supabase contains one sample product from an idempotency probe; the full dataset has not been imported. See [protected-preview verification and SQL-editor import](docs/DEPLOYMENT.md#protected-preview-verification-and-sql-editor-import) for a credential-free, transaction-wrapped SQL export option and exact expected counts. Do not promote Preview or use real customer data.
+The Preview deployment has built but remains behind Vercel login and has not been functionally verified. Supabase has a partial import: 300 products, 500 customers, 1,000 orders, 1,290 of 1,665 order items, 928 of 956 shipments, and 215 document chunks. Import is paused at the owner’s request; some order and tracking answers will be unavailable. See [protected-preview verification and SQL-editor import](docs/DEPLOYMENT.md#protected-preview-verification-and-sql-editor-import) for a credential-free, transaction-wrapped SQL export option and exact expected counts. Do not promote Preview or use real customer data.

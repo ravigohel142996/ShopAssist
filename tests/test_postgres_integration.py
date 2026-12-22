@@ -56,3 +56,13 @@ def test_exported_sql_is_idempotent_on_postgres(pg,tmp_path):
             db.execute(path.read_text(encoding='utf8'),prepare=False)
             rows=db.execute("SELECT (SELECT count(*) FROM shopassist.products), (SELECT count(*) FROM shopassist.customers), (SELECT count(*) FROM shopassist.orders), (SELECT count(*) FROM shopassist.order_items), (SELECT count(*) FROM shopassist.shipments), (SELECT count(*) FROM shopassist.doc_chunks)").fetchone()
             assert rows==tuple(expected[k] for k in ('products','customers','orders','order_items','shipments','doc_chunks'))
+
+def test_postgres_partial_order_fails_closed(pg):
+    from app.main import eligibility
+    with connect() as db:
+        order=dict(db.execute("SELECT * FROM orders WHERE order_id IN (SELECT order_id FROM order_items GROUP BY order_id HAVING count(*)>1) LIMIT 1").fetchone())
+        order['status']='delivered'; order['delivered_at']='2026-12-19'
+        assert 'preliminary' in eligibility(db,order).lower()
+        db.execute('DELETE FROM order_items WHERE order_id=? AND line_no=1',(order['order_id'],))
+        assert 'cannot determine' in eligibility(db,order).lower()
+        db.rollback()

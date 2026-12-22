@@ -1,19 +1,11 @@
-# Five-minute walkthrough script (recording not yet made)
+# Five-minute demonstration script (recording not yet made)
 
-1. (0:00–0:45) Introduce the fictional VoltKart scenario, goals and explicitly state this is an incomplete prototype, not a production deployment.
-2. (0:45–1:30) Run ingestion twice and show identical counts. Explain PDF page chunks, FTS and the damaged Band 5 extraction warning.
-3. (1:30–2:15) Open the customer page and ask for a policy; follow the citation to the original document. Explain that excerpts are not verified answers.
-4. (2:15–3:00) Demonstrate a wrong email denial and a matching order/email using the fictional dataset. Show return eligibility and the fixed reference date.
-5. (3:00–3:45) Create a support ticket, open `/admin`, authenticate, inspect and update it.
-6. (3:45–4:30) Run `python -m pytest -q` and open the raw evaluation outputs. Explain that recommendation and official answer verification remain incomplete.
-7. (4:30–5:00) Explain the lack of production session authentication/rate limiting, LLM, scalable database and deployment; do not present as production-ready.
+Use the local demo until the protected Preview's health and workflows are independently verified. Never display credentials or real personal data. Supabase currently has a deliberately paused partial import: 1,290 of 1,665 order items and 928 of 956 shipments. Some tracking and return answers are therefore unavailable.
 
-## Updated five-minute recording outline (do not imply cloud deployment)
-
-- 0:00–0:35: Introduce fictional VoltKart support and local-only preview; state cloud and live Gemini are pending.
-- 0:35–1:25: Ask a supported manual question, expand its citation, and open the original page; show conservative abstention on an unknown fact.
-- 1:25–2:10: Show a recommendation and its stock, price, manual evidence and any budget shortfall.
-- 2:10–2:55: Enter an example fictional order ID/email from the local dataset; demonstrate verification, preliminary return result and wrong-email refusal without displaying real data.
-- 2:55–3:35: Create a support ticket and show admin using a preconfigured server-side test token; avoid displaying secrets.
-- 3:35–4:20: Explain SQLite versus locally tested PGlite/PostgreSQL, private schema and cookie isolation. Explicitly say real Supabase persistence and Vercel deployment are unverified.
-- 4:20–5:00: Show tests and source-checked deterministic evaluation; say no live token, latency or cost results exist, and point to deployment blockers and the requirement matrix.
+- **0:00–0:35** — Introduce fictional VoltKart and the support assistant. State that it is a prototype, not production ready.
+- **0:35–1:20** — Ask a product question, show its page citation and open the manual. Ask an unsupported question to show the assistant abstaining rather than inventing an answer.
+- **1:20–2:00** — Show a recommendation, its price, stock and evidence. Explain when no within-budget match is found and an alternative exceeds the budget.
+- **2:00–2:55** — On a verified dataset, use a fictional order and matching email. Show a wrong-email denial, tracking when a shipment exists, and the explicit missing-record response when it does not. Show that return eligibility is preliminary, based on the fixed 2026-12-20 reference date, and fails closed on incomplete item details.
+- **2:55–3:40** — Create a ticket, open admin, load and update it with a preconfigured token. Do not show or record the token.
+- **3:40–4:20** — Show the architecture diagram in READINESS.md and explain private database, conversation cookie isolation and cited document retrieval. Preview deployment is build-ready but app-to-Supabase connectivity is not yet verified.
+- **4:20–5:00** — Show tests and evaluation report; distinguish full local SQLite evaluation from the partial cloud dataset. Live LLM tokens/costs and deployed workflows remain unmeasured. Point to READINESS.md for limitations and next steps.

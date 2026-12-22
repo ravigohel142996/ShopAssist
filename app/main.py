@@ -71,8 +71,17 @@ def eligibility(db, order):
     except ValueError: return 'Cannot determine eligibility: invalid delivery date.'
     if days<0: return 'Cannot determine eligibility: delivery date is in the future.'
     if days>7: return 'Not eligible: delivery was more than 7 days ago.'
-    items=db.execute('SELECT p.name,p.returnable FROM order_items i JOIN products p ON p.product_id=i.product_id WHERE i.order_id=?',(order['order_id'],)).fetchall()
-    if not items: return 'Cannot determine eligibility: order items are missing.'
+    # Compare the imported lines with the source order's compact item list. An
+    # order can have some lines present but still be incomplete; never silently
+    # grant preliminary eligibility on that partial view.
+    source=order['items']
+    parts=source.split(';') if source else []
+    parsed=[re.fullmatch(r'(VK-P[0-9]+)x([0-9]+)',part.strip(),re.IGNORECASE) for part in parts]
+    items=db.execute('SELECT i.line_no,i.product_id,i.quantity,p.name,p.returnable FROM order_items i LEFT JOIN products p ON p.product_id=i.product_id WHERE i.order_id=? ORDER BY i.line_no',(order['order_id'],)).fetchall()
+    if (not parts or not all(parsed) or len(items)!=len(parsed) or
+        any(not row['name'] or row['line_no']!=n or row['product_id'].upper()!=m.group(1).upper() or row['quantity']!=int(m.group(2))
+            for n,(row,m) in enumerate(zip(items,parsed),1))):
+        return 'Cannot determine eligibility: order item details are incomplete or inconsistent. Please contact support.'
     return 'Item-level preliminary eligibility (condition and exceptions require support review): '+ '; '.join(f"{i['name']}: {'eligible' if i['returnable'] is True or i['returnable']=='true' else 'not eligible (marked non-returnable)'}" for i in items)
 
 def search(db, question):
