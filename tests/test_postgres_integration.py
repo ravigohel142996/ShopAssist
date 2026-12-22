@@ -46,3 +46,13 @@ def test_postgres_unanswered_escalates_and_followup_stays_scoped(pg):
     assert 'voltra_aerobook_14_manual.pdf' in follow['answer']
     unknown=pg.post('/chat',json={'message':'Explain quantum gravity'}).json()
     assert unknown['cards'][0]['type']=='ticket'
+
+def test_exported_sql_is_idempotent_on_postgres(pg,tmp_path):
+    from scripts.export_import_sql import export
+    import psycopg
+    path=tmp_path/'import.sql'; expected=export(path)
+    with psycopg.connect(os.environ['TEST_DATABASE_URL'],autocommit=True,prepare_threshold=None) as db:
+        for _ in range(2):
+            db.execute(path.read_text(encoding='utf8'),prepare=False)
+            rows=db.execute("SELECT (SELECT count(*) FROM shopassist.products), (SELECT count(*) FROM shopassist.customers), (SELECT count(*) FROM shopassist.orders), (SELECT count(*) FROM shopassist.order_items), (SELECT count(*) FROM shopassist.shipments), (SELECT count(*) FROM shopassist.doc_chunks)").fetchone()
+            assert rows==tuple(expected[k] for k in ('products','customers','orders','order_items','shipments','doc_chunks'))

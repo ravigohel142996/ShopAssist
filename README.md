@@ -78,3 +78,7 @@ PostgreSQL migrations, ingestion, search and database-backed counters were exerc
 ## Fresh Phase 5 audit
 
 See [pre-flight and before/after evidence](docs/PREFLIGHT_PHASE5.md), [deployment setup and direct dashboard links](docs/DEPLOYMENT.md), and [requirements status](docs/REQUIREMENTS_STATUS.md). The dedicated Supabase schema exists but is empty; the Vercel project has no deployment. No live provider results or public app link are available.
+
+### Preview and sample-data import
+
+The Preview deployment has built but remains behind Vercel login and has not been functionally verified. The Supabase database is still empty. See [protected-preview verification and SQL-editor import](docs/DEPLOYMENT.md#protected-preview-verification-and-sql-editor-import) for a credential-free, transaction-wrapped SQL export option and exact expected counts. Do not promote Preview or use real customer data.
