@@ -39,3 +39,10 @@ def test_postgres_limiter_shared_across_connections(pg):
         assert not allow_postgres(db,peer,2,now=122)
     with connect() as db:
         assert allow_postgres(db,peer,2,now=180)
+
+def test_postgres_unanswered_escalates_and_followup_stays_scoped(pg):
+    first=pg.post('/chat',json={'message':'Does the Voltra AeroBook 14 support two external monitors?'}).json()
+    follow=pg.post('/chat',json={'conversation_id':first['conversation_id'],'message':'Does it support two monitors?'}).json()
+    assert 'voltra_aerobook_14_manual.pdf' in follow['answer']
+    unknown=pg.post('/chat',json={'message':'Explain quantum gravity'}).json()
+    assert unknown['cards'][0]['type']=='ticket'

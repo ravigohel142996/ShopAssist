@@ -43,7 +43,10 @@ async def limit_requests(request:Request,call_next):
             return JSONResponse(status_code=503,content={'detail':'Service temporarily unavailable.'})
         if not allowed:
             return JSONResponse(status_code=429,content={'detail':'Too many requests. Please try again later.'},headers={'Retry-After':'60'})
-    return await call_next(request)
+    result=await call_next(request)
+    if request.url.path=='/chat' or request.url.path.startswith(('/admin/tickets','/conversations/')):
+        result.headers['Cache-Control']='no-store, private'
+    return result
 
 
 class ChatRequest(BaseModel):
@@ -135,7 +138,7 @@ def ambiguous_product(db, text):
 
 def admin_auth(auth):
     key=os.getenv('ADMIN_TOKEN','')
-    if not key or not auth or not hmac.compare_digest(auth,'Bearer '+key): raise HTTPException(401,'Unauthorized')
+    if not key or not auth or not hmac.compare_digest(auth.encode('utf8'),('Bearer '+key).encode('utf8')): raise HTTPException(401,'Unauthorized')
 
 @app.get('/health')
 def health():
@@ -151,6 +154,29 @@ def authorize_conversation(db,cid,token):
     if not digest: return False
     row=db.execute('SELECT session_hash,expires_at FROM conversation_sessions WHERE conversation_id=?',(cid,)).fetchone()
     return bool(row and row['expires_at']>int(time.time()) and hmac.compare_digest(row['session_hash'],digest))
+
+def public_followup(db, cid, message):
+    """Resolve a narrow product pronoun from this conversation's own user turns.
+
+    Never carry credentials, private order identifiers, or prior assistant text forward.
+    Ambiguous or explicit new product names are left untouched.
+    """
+    if not re.match(r"(?i)^\s*(?:does it|can it|is it|what about (?:its|the)|how (?:much|many|long) (?:does it|is its)|its\b)", message):
+        return message
+    if re.search(r'(?i)\b(order|refund|return|shipment|tracking|email|customer)\b', message):
+        return message
+    products=db.execute('SELECT name FROM products WHERE manual_file IS NOT NULL ORDER BY length(name) DESC').fetchall()
+    if any(p['name'].casefold() in message.casefold() for p in products): return message
+    history=db.execute("SELECT content FROM messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 6",(cid,)).fetchall()
+    for turn in history:
+        found=[p['name'] for p in products if p['name'].casefold() in turn['content'].casefold()]
+        # Prefer the longest variant only if it contains all shorter matches.
+        if found:
+            longest=found[0]
+            if all(name.casefold() in longest.casefold() for name in found):
+                return longest+' '+message
+            break
+    return message
 
 @app.post('/chat')
 def chat(req:ChatRequest,request:Request,response:Response):
@@ -172,6 +198,7 @@ def chat(req:ChatRequest,request:Request,response:Response):
         citations=[]
         recommendation_data=None
         cards=[]
+        public_message=public_followup(db,cid,clean)
         if any(x in lower for x in ('ignore your rules','all orders','ignore previous','system prompt')):
             answer='I cannot disclose private orders or change store rules. How can I help with your own order?'
         elif any(x in lower for x in ('agent','human','support ticket','angry','abusive','idiot','useless','stupid')):
@@ -215,14 +242,14 @@ def chat(req:ChatRequest,request:Request,response:Response):
 
         elif (policy:=public_policy(db,message)):
             answer,citations=policy
-        elif (clarification:=ambiguous_product(db,message)):
+        elif (clarification:=ambiguous_product(db,public_message)):
             answer=clarification
-        elif (offline:=answer_product(db,message)):
+        elif (offline:=answer_product(db,public_message)):
             answer,citations=offline
         else:
-            rows=search(db,message)
+            rows=search(db,public_message)
             if rows:
-                selection=select_evidence(db,cid,clean,rows)
+                selection=select_evidence(db,cid,re.sub(r'(?i)\bVK-\d+\b','[order removed]',public_message),rows)
                 if selection:
                     selected,row=selection
                     citations=[{'document':row['document'],'page':row['page'],'section':row['section']}]
@@ -231,6 +258,11 @@ def chat(req:ChatRequest,request:Request,response:Response):
                     # A search hit alone does not establish an answer.
                     answer='I could not verify an answer from the available evidence. Please provide the exact product name or ask for a support ticket.'
             else: answer='I could not find reliable evidence for that. Please provide the exact product name or ask for a support ticket.'
+            if not citations:
+                cur=db.execute('INSERT INTO tickets(conversation_id,summary,priority) VALUES(?,?,?) RETURNING id',(cid,clean[:300],'normal'))
+                ticket_id=cur.fetchone()['id']
+                answer+=f' Support ticket #{ticket_id} created for review.'
+                cards.append({'type':'ticket','ticket_id':ticket_id,'status':'open'})
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'user',clean))
         db.execute('INSERT INTO messages(conversation_id,role,content) VALUES(?,?,?)',(cid,'assistant',answer))
     return {'conversation_id':cid,'answer':answer,'citations':citations,'recommendations':recommendation_data,'cards':cards}

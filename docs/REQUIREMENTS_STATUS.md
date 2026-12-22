@@ -9,7 +9,7 @@
 | In-stock/budget recommendations & citations | app/recommendations.py; docs/EVALUATION.md | Bounded vocabulary and evidence requirements; alternatives explicitly disclose shortfalls |
 | Persistent tickets & admin | app/main.py; integration tests | Local PGlite exercised; shared admin token, no real identity provider or deployment |
 | LLM with usage/cost & ten live questions | app/llm.py; scripts/evaluate_live.py | Mock tested only; Gemini connection, live answers, tokens, latency and costs not measured |
-| Database deployment | docs/DEPLOYMENT.md | Dedicated Vercel project created without deployment; dedicated Supabase creation needs user action; real persistence/restart not tested |
+| Database deployment | docs/DEPLOYMENT.md | Dedicated Vercel project created without deployment; dedicated Supabase schema exists but sample data import needs secure configuration; real persistence/restart not tested |
 | Session isolation / rate limiting | tests/test_sessions.py, test_postgres_integration.py | Cookie/session isolation and shared DB counter tested locally; customer identity and trusted proxy/gateway remain missing |
 | UI, history, cards and quick actions | app/index.html | Implemented; no browser/mobile accessibility audit. Navigation translated; arbitrary Hindi/Hinglish answers not supported |
 | Refunds | No implementation | Deferred; no test-mode credentials or verified transaction; never enabled live |
