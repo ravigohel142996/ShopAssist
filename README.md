@@ -44,7 +44,7 @@ flowchart LR
 
 `schema.sql` and `migrations/postgres/` define products, customers, orders, order_items, shipments, document chunks, conversations, messages, tickets, usage, sessions and request limits. Primary and foreign keys protect relationships; category/stock, customer, product, document, conversation and ticket indexes support lookups, with SQLite FTS5 or PostgreSQL full-text search for document content. CSV ingestion uses conflict-ignore, so existing changed rows are **not refreshed**; PDF chunks are rebuilt. Markdown citations use synthetic page 1.
 
-Every private order request checks order ID and email. Return decisions are deterministic and preliminary, using fixed reference date **2026-12-20**; missing or inconsistent item lines fail closed. Missing shipment records are reported as unavailable. Order ID plus email is weak identity; admin uses a shared token; rate limiting uses the direct peer and may be inaccurate behind a proxy. No refunds are implemented.
+Every private order request checks order ID and email. Return decisions are deterministic and preliminary, using fixed reference date **2026-12-20**; missing or inconsistent item lines fail closed. Missing shipment records are reported as unavailable. Order ID plus email is weak identity; hosted staff access uses [Supabase Auth](docs/STAFF_AUTH.md), with a token for local development only; rate limiting uses the direct peer and may be inaccurate behind a proxy. No refunds are implemented.
 
 ## Evaluation and limitations
 
