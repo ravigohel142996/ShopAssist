@@ -3,7 +3,7 @@ import hashlib, hmac, logging, os, re, secrets, time
 from datetime import date
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -13,8 +13,10 @@ from .llm import select_evidence
 from .extractive import answer_product
 from .rate_limit import RateLimiter, allow_postgres
 from .database import connect
+from .admin_auth import admin_auth, router as staff_routes
 
 app=FastAPI(title='VoltKart ShopAssist')
+app.include_router(staff_routes)
 limiter=RateLimiter()
 logger=logging.getLogger(__name__)
 
@@ -31,7 +33,9 @@ def deployment_guard():
 
 @app.middleware('http')
 async def limit_requests(request:Request,call_next):
-    if request.url.path=='/chat' or request.url.path.startswith(('/admin/tickets','/conversations/')):
+    if request.url.path=='/chat' or request.url.path.startswith(('/admin/tickets','/conversations/')) or (
+        request.method=='POST' and request.url.path=='/admin/login'
+    ):
         try: limit=max(1,int(os.getenv('RATE_LIMIT_PER_MINUTE','120')))
         except ValueError: limit=120
         peer=request.client.host if request.client else 'unknown'
@@ -47,8 +51,11 @@ async def limit_requests(request:Request,call_next):
         if not allowed:
             return JSONResponse(status_code=429,content={'detail':'Too many requests. Please try again later.'},headers={'Retry-After':'60'})
     result=await call_next(request)
-    if request.url.path=='/chat' or request.url.path.startswith(('/admin/tickets','/conversations/')):
+    if request.url.path=='/chat' or request.url.path.startswith(('/admin','/conversations/')):
         result.headers['Cache-Control']='no-store, private'
+    if request.url.path.startswith('/admin'):
+        result.headers['X-Frame-Options']='DENY'
+        result.headers['Referrer-Policy']='no-referrer'
     return result
 
 
@@ -147,10 +154,6 @@ def ambiguous_product(db, text):
         if len(names)>1 and family in lower:
             return 'Which product do you mean: '+', '.join(names)+'?'
     return None
-
-def admin_auth(auth):
-    key=os.getenv('ADMIN_TOKEN','')
-    if not key or not auth or not hmac.compare_digest(auth.encode('utf8'),('Bearer '+key).encode('utf8')): raise HTTPException(401,'Unauthorized')
 
 @app.get('/health')
 def health():
@@ -302,22 +305,19 @@ def document(document:str):
     raise HTTPException(404)
 
 @app.get('/admin/tickets')
-def tickets(status:Literal['open','in progress','resolved']|None=None,authorization:str|None=Header(default=None)):
-    admin_auth(authorization)
+def tickets(status:Literal['open','in progress','resolved']|None=None,_staff=Depends(admin_auth)):
     with connect() as db:
         return [dict(x) for x in db.execute('SELECT * FROM tickets WHERE status=? ORDER BY id DESC',(status,))] if status else [dict(x) for x in db.execute('SELECT * FROM tickets ORDER BY id DESC')]
 
 @app.get('/admin/tickets/{ticket_id}')
-def ticket(ticket_id:int,authorization:str|None=Header(default=None)):
-    admin_auth(authorization)
+def ticket(ticket_id:int,_staff=Depends(admin_auth)):
     with connect() as db:
         row=db.execute('SELECT * FROM tickets WHERE id=?',(ticket_id,)).fetchone()
         if not row: raise HTTPException(404)
         return {'ticket':dict(row),'messages':[dict(x) for x in db.execute('SELECT role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id',(row['conversation_id'],))]}
 
 @app.patch('/admin/tickets/{ticket_id}')
-def update_ticket(ticket_id:int,body:UpdateTicket,authorization:str|None=Header(default=None)):
-    admin_auth(authorization)
+def update_ticket(ticket_id:int,body:UpdateTicket,_staff=Depends(admin_auth)):
     with connect() as db:
         cur=db.execute('UPDATE tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(body.status,ticket_id))
         if not cur.rowcount: raise HTTPException(404)
@@ -325,6 +325,3 @@ def update_ticket(ticket_id:int,body:UpdateTicket,authorization:str|None=Header(
 
 @app.get('/')
 def index(): return FileResponse(Path(__file__).parent/'index.html')
-
-@app.get('/admin')
-def admin_page(): return FileResponse(Path(__file__).parent/'admin.html')

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoltKart · Staff sign in</title>
+<style>
+body{font:16px system-ui;color:#142843;background:#f3f6fa;margin:0}
+header{background:#142843;color:white;padding:20px}
+main{max-width:360px;margin:8vh auto;padding:28px;border-radius:12px;background:white}
+form,label{display:grid;gap:10px}form{gap:18px}
+input,button{font:inherit;padding:12px;border:1px solid #bdc9d8;border-radius:6px}
+button{background:#1465cd;color:white;cursor:pointer}#result{color:#933}
+</style>
+</head>
+<body>
+<header>VOLT KART / SUPPORT ADMIN</header>
+<main><h1>Staff sign in</h1>
+<form method="post">
+<label>Email<input type="email" autocomplete="username" required></label>
+<label>Password<input type="password" autocomplete="current-password" required></label>
+<button>Sign in</button>
+</form><p role="alert" id="result"></p></main>
+<script>
+const form=document.querySelector('form'), result=document.querySelector('#result');
+form.onsubmit=async e=>{
+ e.preventDefault();
+ const [email,password,button]=form.elements;
+ button.disabled=true;
+ result.textContent='';
+ try {
+   const response=await fetch('/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({email:email.value.trim(),password:password.value})});
+   if(response.status===204) location.replace('/admin');
+   else result.textContent=response.status>=500?'Staff sign-in is temporarily unavailable.':'Sign-in failed. Check your account and staff permissions.';
+ } catch {result.textContent='Staff sign-in is temporarily unavailable.'}
+ finally {password.value='';button.disabled=false}
+};
+</script>
+</body></html>
