@@ -2,7 +2,7 @@
 
 A FastAPI prototype for the fictional VoltKart electronics-support assignment. It provides cited product and policy answers, evidence-limited recommendations, order/email-verified tracking and preliminary returns, support tickets, and a simple admin page. It is **not production-ready** and must not be used with real customer data.
 
-**Release status:** local SQLite workflows are testable with the supplied dataset. The protected Vercel Preview builds, but the owner observed chat requests failing; its root cause and backend-to-Supabase connection are not verified. The Supabase dataset is partial and ingestion is paused. Live LLM usage and cost are not measured. See [readiness](docs/READINESS.md), [deployment](docs/DEPLOYMENT.md), and the [submission index](docs/SUBMISSION.md).
+**Release status.** The original Production deployment failed during database access. See [readiness](docs/READINESS.md) for the test scope and demo inputs, [deployment](docs/DEPLOYMENT.md) for the Supabase connection fix, and the [submission index](docs/SUBMISSION.md) for the deliverables. The cloud import is intentionally partial. No live LLM usage or cost was measured.
 
 ## Local setup
 
@@ -11,8 +11,6 @@ Python 3.11+ and SQLite with FTS5 are required. The provided fictional dataset i
 ```sh
 git clone https://github.com/ravigohel142996/ShopAssist.git
 cd ShopAssist
-# Until the PR is merged, check out the existing PR branch:
-git checkout arena/93285fd5-shopassist
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
@@ -29,7 +27,7 @@ python -m scripts.evaluate
 python -m scripts.audit
 ```
 
-A clean exported repository plus the current changes ingested locally with counts **300 products, 500 customers, 1,000 orders, 1,665 items, 956 shipments, 215 document chunks**; local tests reported **35 passed, 5 skipped, 8 warnings**. Skips require a disposable `TEST_DATABASE_URL`; the latest PostgreSQL CI results are on the PR. PDF extraction emits warnings for the damaged Kestrel Band 5 manual; its evidence is excluded from answers.
+A clean exported repository plus the current changes ingested locally with counts **300 products, 500 customers, 1,000 orders, 1,665 items, 956 shipments, 215 document chunks**; the database branch passed **44 tests** with a disposable PostgreSQL 16 server. Without `TEST_DATABASE_URL`, five PostgreSQL cases are skipped. Use an isolated database only. PDF extraction emits warnings for the damaged Kestrel Band 5 manual; its evidence is excluded from answers.
 
 ## Architecture and data
 
@@ -60,5 +58,4 @@ The optional OpenAI-compatible selector uses `LLM_API_KEY`, `LLM_BASE_URL`, and 
 
 - [Data audit](docs/DATA_AUDIT.md) · [Requirement matrix](docs/REQUIREMENTS_STATUS.md) · [Deployment guide](docs/DEPLOYMENT.md)
 - [Five-minute demonstration script](docs/WALKTHROUGH.md) · [Interview preparation](docs/INTERVIEW.md) · [Submission index](docs/SUBMISSION.md)
-- Draft PR: https://github.com/ravigohel142996/ShopAssist/pull/1
-- Protected Preview: https://shopassist-voltkart-4l2qa53d5-ravigohel142996s-projects.vercel.app — owner-reported chat failures; not a verified working demo.
+- [Merged prototype PR](https://github.com/ravigohel142996/ShopAssist/pull/1)
