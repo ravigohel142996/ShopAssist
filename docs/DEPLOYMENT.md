@@ -23,3 +23,6 @@ The deterministic path runs without an LLM key. Optional provider settings are l
 ## Incident evidence
 
 At commit `3428a04`, Production health and the chat rate limiter logged `OperationalError`. On the previous Preview configuration a literal at sign in the password caused libpq to parse an invalid host. A controlled test that fixed only escaping then resolved an IPv6-only direct endpoint and failed as unreachable. These observations concern separate sensitive environment variables. The Production variable cannot be read back to prove that the two strings are identical.
+
+
+After PR #3 was merged as `5c5cac0`, the owner configured the Production pooler override and reported `/health` returning `{ "status": "ok" }` and a cited product chat response. Preview health, product chat, successful tracking and wrong-email rejection were also owner-verified. This does not establish that the separate Production URI had precisely the same formatting defects observed in Preview; only its original database access failure and recovery after the pooler fix are established.

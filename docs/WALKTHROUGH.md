@@ -1,11 +1,12 @@
 # Five-minute demonstration script (recording not yet made)
 
-Use the local demo until the protected Preview's health and workflows are independently verified. Never display credentials or real personal data. Supabase currently has a deliberately paused partial import: 1,290 of 1,665 order items and 928 of 956 shipments. Some tracking and return answers are therefore unavailable.
+Use the [Production demo](https://shopassist-voltkart-5ptfl0qeg-ravigohel142996s-projects.vercel.app) after arranging authorized access. Never show credentials. All customer records below are fictional. Except the cited product question, the Production flows below still require verification; rehearse and omit or disclose any that fail.
 
-- **0:00–0:35** — Introduce fictional VoltKart and the support assistant. State that it is a prototype, not production ready.
-- **0:35–1:20** — Ask a product question, show its page citation and open the manual. Ask an unsupported question to show the assistant abstaining rather than inventing an answer.
-- **1:20–2:00** — Show a recommendation, its price, stock and evidence. Explain when no within-budget match is found and an alternative exceeds the budget.
-- **2:00–2:55** — On a verified dataset, use a fictional order and matching email. Show a wrong-email denial, tracking when a shipment exists, and the explicit missing-record response when it does not. Show that return eligibility is preliminary, based on the fixed 2026-12-20 reference date, and fails closed on incomplete item details.
-- **2:55–3:40** — Create a ticket, open admin, load and update it with a preconfigured token. Do not show or record the token.
-- **3:40–4:20** — Show the architecture diagram in READINESS.md and explain private database, conversation cookie isolation and cited document retrieval. Preview deployment is build-ready but app-to-Supabase connectivity is not yet verified.
-- **4:20–5:00** — Show tests and evaluation report; distinguish full local SQLite evaluation from the partial cloud dataset. Live LLM tokens/costs and deployed workflows remain unmeasured. Point to READINESS.md for limitations and next steps.
+- **0:00–0:30** — Introduce ShopAssist as a fictional VoltKart customer-support prototype. Mention its partially imported cloud dataset.
+- **0:30–1:10** — Ask: “Does the Voltra AeroBook 14 support two external monitors?” Show the cited manual page. This was owner-verified on Production.
+- **1:10–1:45** — Ask: “Suggest noise cancelling headphones under ₹10,000.” Show the product, price and manual evidence. Production result not yet verified.
+- **1:45–2:40** — In a new chat enter order `VK-100773` and `wrong@example.com`, then click “Track my order”; demonstrate rejection. Replace with `karan.joshi2@example.com` and track again. These were verified on Preview, not yet Production.
+- **2:40–3:20** — Start a new chat; enter `VK-100313` and `kabir.das2@example.com`, then click “Check a return”. Explain the fixed 20 December 2026 reference date and that eligibility is preliminary. Production result not yet verified.
+- **3:20–3:50** — In a new chat ask: “Please create a support ticket for a damaged monitor.” Show the reference if created; this writes a fictional test ticket. Production result not yet verified.
+- **3:50–4:30** — Explain PostgreSQL persistence, cited document retrieval, order/email checks and deterministic return decisions. These are prototype controls, not strong identity verification.
+- **4:30–5:00** — Show the repository and CI; disclose incomplete cloud order items and shipments, unverified live LLM usage/cost, protected demo access, shared-token admin, and that the prototype is not for real customer data.

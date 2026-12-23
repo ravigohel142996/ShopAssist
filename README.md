@@ -2,11 +2,11 @@
 
 A FastAPI prototype for the fictional VoltKart electronics-support assignment. It provides cited product and policy answers, evidence-limited recommendations, order/email-verified tracking and preliminary returns, support tickets, and a simple admin page. It is **not production-ready** and must not be used with real customer data.
 
-**Release status.** The original Production deployment failed during database access. See [readiness](docs/READINESS.md) for the test scope and demo inputs, [deployment](docs/DEPLOYMENT.md) for the Supabase connection fix, and the [submission index](docs/SUBMISSION.md) for the deliverables. The cloud import is intentionally partial. No live LLM usage or cost was measured.
+**Release status.** [Production demo](https://shopassist-voltkart-5ptfl0qeg-ravigohel142996s-projects.vercel.app) is protected by Vercel authentication. The owner confirmed production `/health` returned `{"status":"ok"}` and a cited product answer worked. Production order, return, recommendation and ticket workflows have not yet been verified in this release. See [readiness](docs/READINESS.md) for the test scope and demo inputs, [deployment](docs/DEPLOYMENT.md) for the Supabase connection fix, and the [submission index](docs/SUBMISSION.md) for the deliverables. The cloud import is intentionally partial. No live LLM usage or cost was measured.
 
 ## Local setup
 
-Python 3.11+ and SQLite with FTS5 are required. The provided fictional dataset is committed under `data/voltkart_sample_data/`; redistribution rights beyond the assignment have not been independently verified. The GitHub repository is private: reviewers need access.
+Python 3.11+ and SQLite with FTS5 are required. The provided fictional dataset is committed under `data/voltkart_sample_data/`; redistribution rights beyond the assignment have not been independently verified. The GitHub repository is public; reviewer access to the protected demo must be arranged separately.
 
 ```sh
 git clone https://github.com/ravigohel142996/ShopAssist.git
@@ -52,7 +52,7 @@ The ten official questions and four recommendation prompts were run locally with
 
 The dedicated Supabase project has **300 products, 500 customers, 1,000 orders, 1,290/1,665 order items, 928/956 shipments and 215 document chunks**. Some orders cannot be evaluated for returns or tracking. No further ingestion should occur without the owner's approval.
 
-The optional OpenAI-compatible selector uses `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as backend-only environment variables. Estimated cost additionally requires both price variables in `.env.example`. No live provider was tested; tokens, latency and cost are unavailable. The Vercel Preview uses sensitive `DATABASE_URL` and `ADMIN_TOKEN` settings, but their correctness has not been verified. Do not expose them to the browser or share them in chat.
+The optional OpenAI-compatible selector uses `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as backend-only environment variables. Estimated cost additionally requires both price variables in `.env.example`. No live provider was tested; tokens, latency and cost are unavailable. The deployed backend uses sensitive server-side database and admin settings. Production health and one cited product response were owner-verified; other production workflows remain unverified. Do not expose them to the browser or share them in chat.
 
 ## Handoff
 
